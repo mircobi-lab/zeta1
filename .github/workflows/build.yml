@@ -1,0 +1,72 @@
+name: Build Zeta1
+on:
+  push:
+    branches: [ '**' ]
+  workflow_dispatch:
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  mac:
+    name: "macOS (Intel e Apple Silicon)"
+    runs-on: macos-15-intel
+    env:
+      FIRMA: ${{ github.ref == 'refs/heads/main' && secrets.MACOS_CERT_P12 != '' && secrets.APPLE_APP_PASSWORD != '' && secrets.APPLE_TEAM_ID != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -B build -G Xcode -DCMAKE_OSX_ARCHITECTURES="x86_64;arm64" -DCMAKE_OSX_DEPLOYMENT_TARGET=10.15 -DZETA1_VERSION=0.1.${{ github.run_number }}
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Prove con lo Z1 finto
+        run: ctest --test-dir build -C Release --output-on-failure
+      - name: Avvio dell'app e porta MIDI
+        run: |
+          perl -e 'alarm 60; exec @ARGV' build/Zeta1_artefacts/Release/Zeta1.app/Contents/MacOS/Zeta1 --prova || echo "::warning::avvio di prova uscito con $? (3 = porta MIDI non creata)"
+          cat ~/Library/Logs/MBStudio91/Zeta1.log || true
+          test -s zeta1-prova.png
+      - name: Firma Developer ID e notarizzazione Apple
+        if: env.FIRMA == 'true'
+        env:
+          MACOS_CERT_P12: ${{ secrets.MACOS_CERT_P12 }}
+          MACOS_CERT_PASSWORD: ${{ secrets.MACOS_CERT_PASSWORD }}
+          APPLE_ID: ${{ secrets.APPLE_ID }}
+          APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          APPLE_APP_PASSWORD: ${{ secrets.APPLE_APP_PASSWORD }}
+        run: |
+          cd build/Zeta1_artefacts/Release
+          bash "$GITHUB_WORKSPACE/.github/firma-mac.sh" Zeta1 fun.mbstudio91.zeta1 "0.1.${{ github.run_number }}" Zeta1.app
+      - name: Pacchetto
+        run: |
+          mkdir dist && cd build/Zeta1_artefacts/Release
+          [ "$FIRMA" = true ] || codesign --force --deep --sign - Zeta1.app
+          codesign --verify --verbose=2 Zeta1.app
+          lipo -info Zeta1.app/Contents/MacOS/Zeta1
+          ditto -c -k --keepParent Zeta1.app "$GITHUB_WORKSPACE/dist/Zeta1-mac.zip"
+          [ ! -f Zeta1-mac.pkg ] || cp Zeta1-mac.pkg "$GITHUB_WORKSPACE/dist/"
+          cp "$GITHUB_WORKSPACE/zeta1-prova.png" "$GITHUB_WORKSPACE/dist/"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Zeta1-mac
+          path: dist/*
+  release:
+    if: github.ref == 'refs/heads/main'
+    needs: mac
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: Zeta1-mac, path: dist }
+      - uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v0.1.${{ github.run_number }}
+          target_commitish: ${{ github.sha }}
+          name: Zeta1 0.1.${{ github.run_number }}
+          make_latest: true
+          body: |
+            Se c'è Zeta1-mac.pkg, usa quello: è firmato e notarizzato da Apple.
+            Altrimenti copia Zeta1.app in Applicazioni e lancia una volta dal Terminale: xattr -dr com.apple.quarantine /Applications/Zeta1.app
+          files: |
+            dist/*.zip
+            dist/*.pkg
