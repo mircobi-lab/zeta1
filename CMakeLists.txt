@@ -11,6 +11,12 @@ add_executable(CoreTests Tests/CoreTests.cpp Source/Z1Core.cpp)
 enable_testing()
 add_test(NAME CoreTests COMMAND CoreTests)
 
+add_executable(WriteMapping Tests/WriteMapping.cpp Source/Djay.cpp)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+add_custom_command(TARGET WriteMapping POST_BUILD COMMAND WriteMapping > "${CMAKE_BINARY_DIR}/prova.djayMidiMapping")
+add_test(NAME DjayMapping COMMAND Python3::Interpreter "${CMAKE_SOURCE_DIR}/Tests/check_mapping.py"
+    "${CMAKE_BINARY_DIR}/prova.djayMidiMapping" "${CMAKE_SOURCE_DIR}/docs/keypaths-verificati.txt")
+
 include(FetchContent)
 FetchContent_Declare(JUCE GIT_REPOSITORY https://github.com/juce-framework/JUCE.git GIT_TAG 9.0.5 GIT_SHALLOW TRUE)
 set(BUILD_SHARED_LIBS OFF)
@@ -29,7 +35,7 @@ juce_add_gui_app(Zeta1
 juce_add_binary_data(Zeta1Fonts NAMESPACE MBStudioUIFonts HEADER_NAME MBStudioUIFonts.h SOURCES
     MBStudioUI/fonts/BebasNeue-Regular.ttf MBStudioUI/fonts/Antonio-Thin.ttf MBStudioUI/fonts/Antonio-Light.ttf
     MBStudioUI/fonts/Antonio-Bold.ttf MBStudioUI/brand/mbstudio91-logo.png MBStudioUI/brand/mbstudio91-wordmark.png)
-target_sources(Zeta1 PRIVATE Source/Main.cpp Source/Engine.cpp Source/Z1Core.cpp MBStudioUI/MBStudioLookAndFeel.cpp)
+target_sources(Zeta1 PRIVATE Source/Main.cpp Source/Engine.cpp Source/Z1Core.cpp Source/Djay.cpp MBStudioUI/MBStudioLookAndFeel.cpp)
 if(APPLE)
     target_sources(Zeta1 PRIVATE Source/Mac.mm)
     target_link_libraries(Zeta1 PRIVATE "-framework AppKit")

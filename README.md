@@ -10,6 +10,24 @@ App per Mac di MBStudio91 che legge il controller Traktor Kontrol Z1 (prima seri
 
 La scheda audio dello Z1 funziona da sola, senza Zeta1: uscite 1-2 master, 3-4 cuffie. MAIN e CUE VOL agiscono sulla scheda audio e non mandano MIDI.
 
+## Con djay Pro
+
+1. Apri Zeta1 e premi **INSTALLA IN DJAY PRO**. Il file va in `Musica/djay/MIDI Mappings`.
+2. Chiudi e riapri djay. Per le mappature MIDI serve l'abbonamento PRO.
+3. In djay scegli lo Z1 come uscita audio: master 1-2, preascolto 3-4.
+
+| Z1 | djay |
+|---|---|
+| GAIN, HI, MID, LOW, FILTER, VOLUME, CROSSFADER | gli stessi comandi, canale A = deck 1, B = deck 2 |
+| CUE | preascolto in cuffia |
+| FX | effetto 1 acceso o spento |
+| MODE + CUE | punto CUE del deck |
+| MODE + FX | play e pausa, con la luce rossa |
+| Meter | livello del deck |
+| CUE MIX | da assegnare in djay: apri la configurazione MIDI e gira la manopola |
+
+djay segue subito la posizione vera dei comandi. Prima di iniziare premi INVIA POSIZIONI, a musica ferma, per allineare tutto.
+
 ## Messaggi
 
 | Comando | A | B |
@@ -32,5 +50,5 @@ A 14 bit il byte basso è sul CC + 32. Verso lo Z1: le note 36-40 accendono i ta
 
 ## Crediti
 
-Posizioni dei dati USB dalla documentazione della mappatura Mixxx per lo Z1 (djantti e altri); il codice è nuovo. JUCE 9 (AGPLv3), hidapi (licenza BSD), Bebas Neue e Antonio (SIL OFL 1.1, testi in `MBStudioUI/fonts`). Codice di Zeta1: AGPLv3.
+Comandi di djay dalla documentazione non ufficiale t0mekk/djay-pro-midi-documentation, come in MBStudio91 Consolle. Posizioni dei dati USB dalla documentazione della mappatura Mixxx per lo Z1 (djantti e altri); il codice è nuovo. JUCE 9 (AGPLv3), hidapi (licenza BSD), Bebas Neue e Antonio (SIL OFL 1.1, testi in `MBStudioUI/fonts`). Codice di Zeta1: AGPLv3.
 Traktor e Kontrol sono marchi di Native Instruments, che non ha legami con questo progetto.

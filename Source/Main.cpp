@@ -1,6 +1,7 @@
 #include <juce_gui_extra/juce_gui_extra.h>
 #include "MBStudioLookAndFeel.h"
 #include "Engine.h"
+#include "Djay.h"
 #include "Mac.h"
 
 namespace ui = mbstudio::ui;
@@ -108,7 +109,9 @@ public:
 
         send.onClick = [this] { engine.sendAllPositions(); };
         logButton.onClick = [] { Engine::logFile().revealToUser(); };
-        addAndMakeVisible (send); addAndMakeVisible (logButton);
+        djay.onClick = [this] { installDjay(); };
+        djay.getProperties().set ("led", true);
+        addAndMakeVisible (djay); addAndMakeVisible (send); addAndMakeVisible (logButton);
         setSize (900, 690);
         startTimerHz (30);
         timerCallback();
@@ -160,13 +163,13 @@ public:
         const char* names[] { "CANALE MIDI", "RISOLUZIONE", "LUCI DEI TASTI", "METER" };
         for (int i = 0; i < 4; ++i) ui::paintPrinted (g, { x, 280.f + (float) i * 34.f, 120, 26 }, names[i], 16.f);
 
-        ui::paintChip (g, { x, 474, 128, 20 }, "LUCI DA PROGRAMMA");
+        ui::paintChip (g, { x, 506, 128, 20 }, "LUCI DA PROGRAMMA");
         const char* help[] { "NOTE 36-40     MODE, CUE A, CUE B, FX A, FX B",
                              "NOTE 43 E 44     LUCE ROSSA SOTTO FX A E FX B",
                              "CC 60 E 61     METER A E METER B",
                              "TENENDO MODE, CUE E FX MANDANO LA SECONDA NOTA" };
-        for (int i = 0; i < 4; ++i) ui::paintPrinted (g, { x, 502.f + (float) i * 21.f, w, 19 }, help[i], 14.f, juce::Justification::centredLeft, C::printDim);
-        ui::paintPrinted (g, { x, 594, w, 19 }, "MAIN E CUE VOL REGOLANO LA SCHEDA AUDIO, NON MANDANO MIDI", 14.f, juce::Justification::centredLeft, C::printDim);
+        for (int i = 0; i < 4; ++i) ui::paintPrinted (g, { x, 532.f + (float) i * 20.f, w, 19 }, help[i], 14.f, juce::Justification::centredLeft, C::printDim);
+        ui::paintPrinted (g, { x, 614, w, 19 }, "MAIN E CUE VOL REGOLANO LA SCHEDA AUDIO, NON MANDANO MIDI", 14.f, juce::Justification::centredLeft, C::printDim);
         ui::paintLogo (g, { 700, 640, 180, 24 }, false, ui::Imprint::debossed, juce::Justification::right);
     }
 
@@ -188,13 +191,57 @@ public:
 
         int y = 280;
         for (auto* c : { &channel, &resolution, &lights, &meters }) { c->setBounds (694, y, 186, 26); y += 34; }
-        send.setBounds (562, 422, 154, 30);
-        logButton.setBounds (726, 422, 154, 30);
+        djay.setBounds (562, 420, 318, 32);
+        send.setBounds (562, 460, 154, 30);
+        logButton.setBounds (726, 460, 154, 30);
     }
 
 private:
+    static juce::File djayFile (bool& ready)
+    {
+        const auto name = juce::String (djayEndpoint) + ".djayMidiMapping";
+        const auto dir = juce::File::getSpecialLocation (juce::File::userMusicDirectory).getChildFile ("djay");
+        ready = dir.isDirectory();
+        return ready ? dir.getChildFile ("MIDI Mappings").getChildFile (name)
+                     : juce::File::getSpecialLocation (juce::File::userDesktopDirectory).getChildFile (name);
+    }
+    static void say (const char* title, const juce::String& message)
+    {
+        juce::NativeMessageBox::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, title, message);
+    }
+
+    void installDjay()
+    {
+        bool ready = false;
+        const auto f = djayFile (ready);
+        const juce::String mapping (djayMapping (engine.getSettings().channel));
+        auto write = [f, mapping, ready]
+        {
+            if (f.existsAsFile() && f.loadFileAsString() != mapping)     // le modifiche fatte in djay non si buttano
+            {
+                const auto keep = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
+                                     #if JUCE_MAC
+                                      .getChildFile ("Application Support")
+                                     #endif
+                                      .getChildFile ("MBStudio91/Zeta1 copie");
+                keep.createDirectory();
+                const auto copy = keep.getChildFile (juce::Time::getCurrentTime().formatted ("%Y-%m-%d %H.%M.%S") + ".djayMidiMapping");
+                if (! f.copyFileTo (copy)) { say ("Non installata", u8 ("Non riesco a salvare una copia della mappatura che c'è già, quindi non l'ho toccata.")); return; }
+            }
+            f.getParentDirectory().createDirectory();
+            if (! f.replaceWithText (mapping, false, false, "\n")) { say ("Non installata", "Non riesco a scrivere in " + f.getParentDirectory().getFullPathName()); return; }
+            if (ready) say ("Mappatura installata", u8 ("Chiudi djay Pro e riaprilo: legge le mappature solo all'avvio.\n\nServe l'abbonamento PRO."));
+            else { f.revealToUser(); say ("Mappatura sulla Scrivania", u8 ("Non trovo la cartella di djay. Fai doppio clic sul file che ho messo sulla Scrivania.")); }
+        };
+        if (! f.existsAsFile() || f.loadFileAsString() == mapping) { write(); return; }
+        juce::NativeMessageBox::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "Sostituire la mappatura?",
+            u8 ("In djay c'è già una mappatura per lo Z1, diversa da questa. Se la sostituisci ne tengo una copia, ma le assegnazioni fatte a mano in djay andranno rifatte."),
+            nullptr, juce::ModalCallbackFunction::create ([write] (int r) { if (r == 1) write(); }));
+    }
+
     void store()
     {
+        const int oldChannel = engine.getSettings().channel;
         Settings s;
         s.channel = channel.getSelectedId();
         s.highRes = resolution.getSelectedId() == 2;
@@ -204,6 +251,9 @@ private:
         props.setValue ("channel", s.channel); props.setValue ("highRes", s.highRes);
         props.setValue ("ledsLocal", s.leds == LedSource::local); props.setValue ("vuFaders", s.vu == VuSource::faders);
         props.saveIfNeeded();
+        bool ready = false;
+        if (s.channel != oldChannel && djayFile (ready).existsAsFile())
+            say ("Canale MIDI cambiato", u8 ("La mappatura di djay usa ancora il canale di prima. Premi INSTALLA IN DJAY PRO per aggiornarla."));
     }
 
     void timerCallback() override
@@ -250,7 +300,7 @@ private:
     std::array<std::unique_ptr<PadButton>, numButtons> pads;
     std::array<VuStrip, 2> vus;
     juce::ComboBox channel, resolution, lights, meters;
-    juce::TextButton send { "INVIA POSIZIONI" }, logButton { "MOSTRA REGISTRO" };
+    juce::TextButton djay { "INSTALLA IN DJAY PRO" }, send { "INVIA POSIZIONI" }, logButton { "MOSTRA REGISTRO" };
     Snapshot snap;
     juce::String status, detail, last; juce::Colour ledColour; int activity = 0;
 };
